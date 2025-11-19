@@ -1,0 +1,1054 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>dYdX Control Panel</title>
+    <style>
+        body { font-family: Arial, Helvetica, sans-serif; margin: 16px; background:#0f1113; color:#e6eef3; }
+        #dashboard { max-width:1200px; margin:0 auto; background:#14161a; padding:16px; border-radius:8px; box-shadow: 0 6px 28px rgba(0,0,0,0.6); }
+        #status { font-size:14px; color:#cfd8dc; margin-bottom:8px; display:flex; align-items:center; gap:10px; }
+        #conn-dot { width:12px; height:12px; border-radius:50%; background:#f44336; box-shadow:0 0 8px rgba(0,0,0,0.6); }
+        button, select, input { padding:8px 12px; border-radius:6px; border:1px solid #333; background:#1b1d20; color:#e6eef3; }
+        .controls { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:10px 0 18px 0; }
+        .stat { background:#121417; padding:10px; border-radius:6px; min-width:150px; text-align:center; border:1px solid #222; }
+        #chart { width:100%; height:525px; border-radius:6px; background:#000; display:block; margin-top:14px; cursor:grab; touch-action:none; }
+        #log { background:#0b0d0f; height:140px; overflow:auto; border-radius:6px; padding:10px; font-size:12px; color:#9fb3c8; border:1px solid #222; margin-top:12px; }
+        .small { font-size:13px; color:#cbd8df; }
+        .controls-compact { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+        
+        /* Tooltip styles */
+        #price-tooltip {
+            position: absolute;
+            background: rgba(20, 22, 26, 0.95);
+            color: #e6eef3;
+            padding: 8px 12px;
+            border-radius: 6px;
+            border: 1px solid #333;
+            font-size: 12px;
+            font-weight: bold;
+            pointer-events: none;
+            z-index: 1000;
+            display: none;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+            min-width: 120px;
+        }
+        
+        #price-tooltip.show {
+            display: block;
+        }
+        
+        #price-tooltip .price {
+            font-size: 14px;
+        }
+        
+        #price-tooltip .price.x-column {
+            color: #4ade80; /* Green for X columns */
+        }
+        
+        #price-tooltip .price.o-column {
+            color: #ef4444; /* Red for O columns */
+        }
+        
+        #price-tooltip .label {
+            color: #9fb3c8;
+            font-size: 11px;
+            margin-bottom: 2px;
+        }
+        
+        #price-tooltip .size {
+            color: #cbd8df;
+            font-size: 11px;
+            margin-top: 4px;
+            padding-top: 4px;
+            border-top: 1px solid #333;
+        }
+        
+        /* Strength indicator styles */
+        .strength-strong { color: #4ade80 !important; font-weight: bold; }
+        .strength-normal { color: #fbbf24 !important; font-weight: bold; }
+        .strength-weak { color: #ef4444 !important; font-weight: bold; }
+        
+        /* Expected profit styles */
+        .expected-profit { color: #4ade80 !important; font-weight: bold; }
+    </style>
+</head>
+<body>
+    <div id="dashboard">
+        <div id="status">
+            <div id="conn-dot" title="connection health"></div>
+            <div id="connection-status">Disconnected</div>
+        </div>
+
+        <!-- top UI (kept from your original) -->
+        <p id="clock" class="small"></p>
+
+        <button id="enable-audio-btn" onclick="enableAudio()">Enable Audio Alerts</button>
+        <button id="pause-pf-alarm-btn" onclick="pausePfAlarm()" style="display:none;">Pause P&F Alarm</button>
+        <button id="resume-pf-alarm-btn" onclick="resumePfAlarm()" style="display:none;">Resume P&F Alarm</button>
+
+        <div id="info" style="margin-top:10px;">
+            <p class="small">
+                Market: <span id="current-market">SOL-USD</span> |
+                Box Size: $<span id="current-box-size">0.10</span> |
+                Reversal: <span id="current-reversal">3</span> boxes
+            </p>
+            <p class="small">Total Boxes: <span id="total-points">0</span> | Closed Columns: <span id="closed-columns">0</span> | Value Extracted: <span id="value-extracted">0</span> boxes | Timeframe: <span id="timeframe">0.0</span> hours</p>
+            <p class="small">Value to Extract in 24 hours: <span id="value-24h">0</span> boxes | Expected profit: <span id="expected-profit" class="expected-profit">$0.00</span> | <span id="strength-score" class="strength-normal">normal</span></p>
+            <p class="small">Last Price: $<span id="last-price">N/A</span></p>
+            <p class="small">Last Update: <span id="last-update">—</span></p>
+        </div>
+
+        <!-- Account Balance Section -->
+        <div class="controls" style="margin-top:14px; padding:12px; background:#1a1d20; border-radius:6px; border:1px solid #2a2d30;">
+            <label class="small" for="account-balance">Account Balance ($):</label>
+            <input type="number" id="account-balance" value="40.49" step="any" min="0">
+            <div id="calculated-position" style="margin-left:10px; font-weight:bold; color:#4ade80;">
+                Calculated Position Size: $<span id="auto-position-size">0.00</span>
+            </div>
+        </div>
+
+        <div class="controls" style="margin-top:14px; padding:12px; background:#1b2022; border-radius:6px;">
+            <label class="small" for="desired-usd">Trade size ($):</label>
+            <input type="number" id="desired-usd" value="2000" step="any" readonly style="background:#2a2d30; cursor:not-allowed;">
+            <label class="small" for="opposite-sol">Open size:</label>
+            <input type="number" id="opposite-sol" value="" step="0.1" min="0.1" placeholder="required">
+            <div id="position-suggestion" style="margin-left:10px; font-weight:bold;"></div>
+        </div>
+
+        <!-- Tooltip element -->
+        <div id="price-tooltip">
+            <div class="label">Column Price</div>
+            <div class="price">$0.00</div>
+            <div class="size">Size: 0 boxes</div>
+        </div>
+
+        <!-- NEW: Hidden div to expose the next entry price to the bot -->
+        <div id="next-entry-price" style="display: none;"></div>
+
+        <canvas id="chart"></canvas>
+
+        <!-- controls and chart area (original UI) - moved below chart -->
+        <div class="controls" style="margin-top:12px;">
+            <label for="market-select">Market:
+                <select id="market-select" onchange="changeMarket()">
+                    <option value="SOL-USD">SOL-USD</option>
+                    <option value="BTC-USD">BTC-USD</option>
+                </select>
+            </label>
+
+            <label for="box-size">Box Size ($):</label>
+            <input type="number" id="box-size" value="0.10" step="0.01" min="0.01">
+            <label for="reversal-boxes">Reversal Boxes:</label>
+            <input type="number" id="reversal-boxes" value="3" min="1" max="10">
+            <label for="max-pf-rows">Max P&F Rows:</label>
+            <input type="number" id="max-pf-rows" value="60" min="10" max="500">
+            <button onclick="updateChart()">Update Chart</button>
+            <button onclick="testFetch()">Test API Fetch</button>
+            <button onclick="testAudio()">Test Audio</button>
+            <button onclick="exportColumnSizesCSV()">Export Column Sizes CSV</button>
+        </div>
+
+        <div class="controls" style="margin-top:8px;">
+            <button onclick="zoomIn()">Zoom In</button>
+            <button onclick="zoomOut()">Zoom Out</button>
+            <button onclick="resetZoom()">Reset Zoom</button>
+            <div style="margin-left:auto;" class="controls-compact">
+                <button onclick="forceReconnect()">Force reconnect</button>
+                <button onclick="refreshSnapshot()">Refresh snapshot</button>
+            </div>
+        </div>
+
+        <h4 style="margin-top:14px;">Event log (connection + fallback)</h4>
+        <div id="log"></div>
+    </div>
+
+<script>
+/* ====================================================
+   Merged: your original v10 features + robust connection
+   - audio alerts / enable / pause / silence
+   - position sizer
+   - full P&F engine and rendering
+   - WS reconnect/backoff, stale detection, REST fallback
+   - Modified P&F alarm: 3 beeps then auto-reset (slower timing)
+   - Removed price scale from chart
+   - Added Value Extracted and Timeframe display
+   - Added column hover tooltip with color-coded prices
+   - Added 24-hour standardized value extraction with scoring
+   - Removed trendline functionality
+   - Removed erase button and functionality
+   - Removed position sizer label text
+   - Updated position sizer labels
+   - Removed column count display from chart bottom
+   - Added column size to hover tooltip
+   - Moved connection buttons to bottom control row
+   - Updated page title to "dYdX Control Panel"
+   - Added dynamic position sizing with account balance
+   - Added expected profit calculation
+   - Fixed expected profit calculation using crypto position size
+   - SOL values rounded down to 1 decimal place
+   ==================================================== */
+
+const API_BASE = 'https://indexer.dydx.trade';
+const WS_URL = 'wss://indexer.dydx.trade/v4/ws';
+let MARKET = 'SOL-USD';
+const RESOLUTION = '1MIN';
+let BOX_SIZE = 0.10;
+let REVERSAL_BOXES = 3;
+let MAX_PF_ROWS = 60;
+const LOOKBACK_HOURS = 72;
+const FALLBACK_HOURS = 24;
+const POLL_INTERVAL = 1000;
+
+let ws = null;
+let livePrices = [];
+let pfChart = { columns: [], currentColumn: null };
+let zoomLevel = 1;
+let pfPanOffset = 0;
+let panRowOffset = 0;
+let lastBoxHeight = 20;
+let isInitialized = false;
+
+let isDragging = false;
+let dragStartX = 0;
+let dragStartY = 0;
+
+let audioContext = null;
+let pfAlertsEnabled = false;
+let previousTotalBoxes = 0;
+let isPfAlarming = false;
+let pfAlarmTimeout = null;
+let pfBeepCount = 0;
+let highlightedNewCount = 0;
+let highlightedCol = -1;
+let audioEnabled = false;
+
+let nextEntryPrice = null;
+let nextAction = null;
+let previousAction = null;
+
+// connection monitoring
+let lastUpdateTime = 0;
+const STALE_MS = 5000;
+const STALE_CRITICAL_MS = 15000;
+let reconnectBackoff = 500;
+const MAX_BACKOFF = 30000;
+
+// UI refs
+const connDot = document.getElementById('conn-dot');
+const connText = document.getElementById('connection-status');
+const logEl = document.getElementById('log');
+const tooltip = document.getElementById('price-tooltip');
+
+// Chart bounds for hover detection
+let chartBounds = null;
+
+// simple event logger
+function logEvent(msg) {
+    const ts = new Date().toLocaleTimeString();
+    const line = `[${ts}] ${msg}`;
+    console.log(line);
+    logEl.innerText = line + '\n' + logEl.innerText;
+}
+
+// ------------------ Dynamic Position Sizing ------------------
+function updateDynamicPositionSizing() {
+    const accountBalance = parseFloat(document.getElementById('account-balance').value) || 0;
+    const calculatedPosition = (accountBalance / 2) * 20 * 0.98; // (account balance/2)*20*0.98
+    
+    // Update calculated position display
+    document.getElementById('auto-position-size').textContent = calculatedPosition.toFixed(2);
+    
+    // Update the read-only trade size field
+    document.getElementById('desired-usd').value = calculatedPosition.toFixed(2);
+    
+    // Update position sizer to reflect the new trade size
+    updatePositionSizer();
+}
+
+// ------------------ Audio / Alarms (modified for 3-beep auto-reset with slower timing) ------------------
+function enableAudio() {
+    initAudio();
+    audioEnabled = true;
+    pfAlertsEnabled = true;
+    document.getElementById('enable-audio-btn').style.display = 'none';
+    document.getElementById('pause-pf-alarm-btn').style.display = 'inline-block';
+    logEvent('Audio enabled, alerts on');
+}
+
+function pausePfAlarm() {
+    pfAlertsEnabled = false;
+    if (isPfAlarming) resetPfAlarm();
+    document.getElementById('pause-pf-alarm-btn').style.display = 'none';
+    document.getElementById('resume-pf-alarm-btn').style.display = 'inline-block';
+    logEvent('P&F alarms paused');
+}
+
+function resumePfAlarm() {
+    pfAlertsEnabled = true;
+    document.getElementById('pause-pf-alarm-btn').style.display = 'inline-block';
+    document.getElementById('resume-pf-alarm-btn').style.display = 'none';
+    logEvent('P&F alarms resumed');
+}
+
+function initAudio() {
+    if (!audioContext) audioContext = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioContext.state === 'suspended') audioContext.resume();
+}
+
+function playBeep() {
+    if (!audioEnabled || !audioContext) return;
+    const o = audioContext.createOscillator();
+    const g = audioContext.createGain();
+    o.connect(g); g.connect(audioContext.destination);
+    o.frequency.value = 800; o.type = 'sine';
+    g.gain.setValueAtTime(0.3, audioContext.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.2);
+    o.start(); o.stop(audioContext.currentTime + 0.2);
+}
+
+// Modified: Play 3 beeps with doubled delays (800ms between beeps), then auto-reset
+function triggerPfAlarm() {
+    if (!audioEnabled || !audioContext || isPfAlarming) return;
+    
+    isPfAlarming = true;
+    pfBeepCount = 0;
+    
+    logEvent(`P&F new boxes: ${highlightedNewCount} - playing 3 beeps (slower timing)`);
+    
+    // Play first beep immediately
+    playBeep();
+    pfBeepCount++;
+    
+    // Schedule remaining beeps with doubled delay (800ms instead of 400ms)
+    pfAlarmTimeout = setTimeout(() => {
+        if (pfBeepCount < 3) {
+            playBeep();
+            pfBeepCount++;
+        }
+    }, 800); // Doubled from 400ms
+    
+    pfAlarmTimeout = setTimeout(() => {
+        if (pfBeepCount < 3) {
+            playBeep();
+            pfBeepCount++;
+        }
+    }, 1600); // Doubled from 800ms
+    
+    // Auto-reset after all beeps (total 2.4 seconds instead of 1.2 seconds)
+    pfAlarmTimeout = setTimeout(() => {
+        resetPfAlarm();
+    }, 2400); // Doubled from 1200ms
+}
+
+// New: Reset alarm state and highlighting
+function resetPfAlarm() {
+    isPfAlarming = false;
+    highlightedNewCount = 0;
+    highlightedCol = -1;
+    
+    if (pfAlarmTimeout) {
+        clearTimeout(pfAlarmTimeout);
+        pfAlarmTimeout = null;
+    }
+    
+    drawChart(pfChart.columns, pfChart.currentColumn);
+    logEvent('P&F alarm auto-reset');
+}
+
+function testAudio() { 
+    // Test the 3-beep sequence with slower timing
+    if (!audioEnabled) {
+        enableAudio();
+    }
+    playBeep();
+    setTimeout(() => playBeep(), 800); // Doubled delay
+    setTimeout(() => playBeep(), 1600); // Doubled delay
+    logEvent('Test: 3-beep sequence played (slower timing)');
+}
+
+// ------------------ P&F engine (original, fixed) ------------------
+function computePnF(priceObjects) {
+    if (!priceObjects || priceObjects.length === 0) return { columns: [], currentColumn: null };
+    const boxSize = BOX_SIZE;
+    let columns = [];
+    let currentColumn = null;
+
+    priceObjects.forEach(p => {
+        const price = p.price;
+        if (!currentColumn) {
+            const level = Math.ceil(price / boxSize) * boxSize;
+            currentColumn = { direction: 'up', boxes: [{ price: level }] };
+            return;
+        }
+
+        if (currentColumn.direction === 'up') {
+            let top = currentColumn.boxes[currentColumn.boxes.length - 1].price;
+            let next = top + boxSize;
+            while (price >= next) {
+                currentColumn.boxes.push({ price: next });
+                top = next;
+                next += boxSize;
+            }
+            if (price <= top - REVERSAL_BOXES * boxSize) {
+                columns.push({ ...currentColumn, type: 'X' });
+                currentColumn = { direction: 'down', boxes: [] };
+                let nx = top - boxSize;
+                while (price <= nx) {
+                    currentColumn.boxes.push({ price: nx });
+                    nx -= boxSize;
+                }
+            }
+        } else {
+            let bottom = currentColumn.boxes[currentColumn.boxes.length - 1].price;
+            let next = bottom - boxSize;
+            while (price <= next) {
+                currentColumn.boxes.push({ price: next });
+                bottom = next;
+                next -= boxSize;
+            }
+            if (price >= bottom + REVERSAL_BOXES * boxSize) {
+                columns.push({ ...currentColumn, type: 'O' });
+                currentColumn = { direction: 'up', boxes: [] };
+                let nx = bottom + boxSize;
+                while (price >= nx) {
+                    currentColumn.boxes.push({ price: nx });
+                    nx += boxSize;
+                }
+            }
+        }
+    });
+
+    if (currentColumn && currentColumn.boxes.length > 0) {
+        columns.push({ ...currentColumn, type: currentColumn.direction === 'up' ? 'X' : 'O' });
+    }
+    return { columns, currentColumn };
+}
+
+// ------------------ drawing & UI ------------------
+const canvas = document.getElementById('chart');
+
+let zoomLevelLocal = 1;
+let pfPanOffsetLocal = 0;
+let panRowOffsetLocal = 0;
+
+// Helper function to get visible unique prices - was missing in original
+function getVisibleUniquePrices(unique, maxRows, currentPrice) {
+    if (unique.length <= maxRows) return unique;
+    
+    // Find the index of the price closest to current price
+    let centerIndex = 0;
+    let minDiff = Math.abs(unique[0] - currentPrice);
+    
+    for (let i = 1; i < unique.length; i++) {
+        const diff = Math.abs(unique[i] - currentPrice);
+        if (diff < minDiff) {
+            minDiff = diff;
+            centerIndex = i;
+        }
+    }
+    
+    // Calculate how many rows we can show above and below the current price
+    const halfRows = Math.floor(maxRows / 2);
+    let startIndex = Math.max(0, centerIndex - halfRows);
+    let endIndex = Math.min(unique.length - 1, startIndex + maxRows - 1);
+    
+    // If we can't extend to the bottom, try to extend from the top
+    if (endIndex - startIndex + 1 < maxRows && startIndex > 0) {
+        startIndex = Math.max(0, endIndex - maxRows + 1);
+    }
+    
+    return unique.slice(startIndex, endIndex + 1);
+}
+
+function updatePnFAndDraw() {
+    const result = computePnF(livePrices);
+    pfChart = result;
+    const totalBoxes = pfChart.columns.reduce((a,c) => a + c.boxes.length, 0);
+    const closedColumns = pfChart.columns.length > 0 ? pfChart.columns.length - (result.currentColumn ? 0 : 1) : 0;
+
+    document.getElementById('total-points').textContent = totalBoxes;
+    document.getElementById('closed-columns').textContent = closedColumns;
+
+    // Calculate and update Value Extracted
+    const valueExtracted = totalBoxes - (closedColumns * 2 * REVERSAL_BOXES);
+    document.getElementById('value-extracted').textContent = valueExtracted;
+
+    // Calculate and update Timeframe
+    let timeframeHours = 0;
+    if (livePrices.length > 1) {
+        const firstTimestamp = livePrices[0].timestamp || Date.now() - (livePrices.length * 60000); // fallback
+        const lastTimestamp = livePrices[livePrices.length - 1].timestamp || Date.now();
+        timeframeHours = (lastTimestamp - firstTimestamp) / (1000 * 60 * 60);
+        document.getElementById('timeframe').textContent = timeframeHours.toFixed(1);
+    }
+
+    // Calculate and update 24-hour standardized value
+    let value24h = 0;
+    let strengthScore = 'normal';
+    let strengthClass = 'strength-normal';
+    
+    if (timeframeHours > 0 && valueExtracted > 0) {
+        value24h = (valueExtracted / timeframeHours) * 24;
+        
+        // Determine strength score
+        if (value24h >= 400) {
+            strengthScore = 'strong';
+            strengthClass = 'strength-strong';
+        } else if (value24h >= 200) {
+            strengthScore = 'normal';
+            strengthClass = 'strength-normal';
+        } else {
+            strengthScore = 'weak - proceed with caution';
+            strengthClass = 'strength-weak';
+        }
+    }
+    
+    document.getElementById('value-24h').textContent = Math.round(value24h);
+    
+    // FIXED: Calculate and update Expected Profit using crypto position size
+    const positionSize = parseFloat(document.getElementById('desired-usd').value) || 0;
+    let expectedProfit = 0;
+    
+    if (nextEntryPrice && positionSize > 0 && value24h > 0) {
+        // Calculate crypto position size: positionSize / nextEntryPrice
+        const cryptoPositionSize = positionSize / nextEntryPrice;
+        
+        // Round down crypto position size to 1 decimal for display and calculation
+        const roundedCryptoSize = Math.floor(cryptoPositionSize * 10) / 10;
+        
+        // Minimum display is 0.1
+        const finalCryptoSize = Math.max(roundedCryptoSize, 0.1);
+        
+        // Calculate expected profit: value24h boxes * finalCryptoSize * box size
+        expectedProfit = value24h * finalCryptoSize * BOX_SIZE;
+    }
+    
+    document.getElementById('expected-profit').textContent = `$${expectedProfit.toFixed(2)}`;
+    
+    const strengthEl = document.getElementById('strength-score');
+    strengthEl.textContent = strengthScore;
+    strengthEl.className = strengthClass;
+
+    // Modified: Use 3-beep alarm instead of persistent
+    if (totalBoxes > previousTotalBoxes && isInitialized && pfAlertsEnabled && !isPfAlarming) {
+        highlightedNewCount = totalBoxes - previousTotalBoxes;
+        highlightedCol = pfChart.columns.length - 1;
+        triggerPfAlarm();
+    }
+    previousTotalBoxes = totalBoxes;
+    drawChart(pfChart.columns, result.currentColumn);
+    updatePositionSizer();
+}
+
+function drawChart(columns, currentColumn) {
+    const ctx = canvas.getContext('2d');
+    canvas.width = canvas.clientWidth;
+    canvas.height = 525; // Updated height (reduced by 25% from 700)
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+
+    // Store chart bounds for hover detection
+    chartBounds = canvas.getBoundingClientRect();
+
+    if (!columns || columns.length === 0) {
+        ctx.fillStyle = '#777';
+        ctx.font = '18px Arial';
+        ctx.textAlign = 'center';
+        ctx.fillText('Waiting for price data...', canvas.width/2, canvas.height/2);
+        return;
+    }
+
+    // Modified: Reduced left margin since we're removing price scale
+    const left = 20, right = 60, top = 60, bottom = 60;
+    const allPrices = columns.flatMap(c => c.boxes.map(b => b.price));
+    const minP = Math.min(...allPrices), maxP = Math.max(...allPrices);
+    const buffer = 5 * BOX_SIZE;
+    let unique = [];
+    for (let p = Math.floor((minP - buffer)/BOX_SIZE)*BOX_SIZE; p <= maxP + buffer; p += BOX_SIZE) unique.push(p);
+
+    const curPrice = livePrices.length ? livePrices[livePrices.length-1].price : maxP;
+    const visible = getVisibleUniquePrices(unique, MAX_PF_ROWS, curPrice);
+    const vMin = visible[0], vMax = visible[visible.length-1];
+    const scaleY = (canvas.height - top - bottom) / (vMax - vMin);
+    lastBoxHeight = scaleY * BOX_SIZE;
+
+    // grid
+    ctx.strokeStyle = '#222';
+    ctx.lineWidth = 0.5;
+    ctx.setLineDash([4,4]);
+    visible.forEach(p => {
+        const y = top + (vMax - p) * scaleY;
+        ctx.beginPath(); ctx.moveTo(left, y); ctx.lineTo(canvas.width-right, y); ctx.stroke();
+    });
+    ctx.setLineDash([]);
+
+    // REMOVED: Price labels on the left side
+
+    const totalCols = columns.length;
+    const effectiveCols = Math.max(totalCols / zoomLevelLocal, 8);
+    const colWidth = (canvas.width - left - right) / effectiveCols;
+    const startCol = Math.max(0, totalCols - Math.floor((canvas.width - left - right)/colWidth) + Math.floor(pfPanOffsetLocal));
+
+    // Store column positions for hover detection
+    window.columnPositions = [];
+
+    // next reversal marker
+    let nextSymbol = null;
+    let nextPrice = null;
+    if (currentColumn && currentColumn.boxes.length > 0) {
+        const lastBoxPrice = currentColumn.boxes[currentColumn.boxes.length - 1].price;
+        if (currentColumn.direction === 'up') {
+            nextPrice = lastBoxPrice - REVERSAL_BOXES * BOX_SIZE;
+            nextSymbol = 'O';
+            nextAction = 'Sell';
+        } else {
+            nextPrice = lastBoxPrice + REVERSAL_BOXES * BOX_SIZE;
+            nextSymbol = 'X';
+            nextAction = 'Buy';
+        }
+
+        if (previousAction !== null && nextAction !== previousAction) {
+            const op = document.getElementById('opposite-sol');
+            if (op) op.value = '';
+        }
+        previousAction = nextAction;
+        nextEntryPrice = nextPrice;
+
+        const nextY = top + (vMax - nextPrice) * scaleY;
+        if (nextY >= top && nextY <= canvas.height - bottom) {
+            const nextX = left + (totalCols - startCol + 1) * colWidth + colWidth/2;
+            const size = Math.min(20, colWidth * 0.8);
+
+            ctx.fillStyle = nextSymbol === 'X' ? '#28a745' : '#dc3545';
+            ctx.globalAlpha = 0.8;
+            ctx.font = `bold ${size}px Arial`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(nextSymbol, nextX, nextY);
+            ctx.globalAlpha = 1.0;
+
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 14px Arial';
+            ctx.textAlign = 'left';
+            ctx.fillText(`$${nextPrice.toFixed(2)}`, nextX + size / 2 + 8, nextY);
+        }
+    } else {
+        nextEntryPrice = null;
+        nextAction = null;
+    }
+
+    // NEW: Expose the next entry price to the DOM for the bot to read
+    if (nextEntryPrice) {
+        document.getElementById('next-entry-price').textContent = nextEntryPrice.toFixed(2);
+    } else {
+        document.getElementById('next-entry-price').textContent = '';
+    }
+
+    // draw columns
+    columns.forEach((col, i) => {
+        if (i < startCol) return;
+        const li = i - startCol;
+        const x = left + li * colWidth + colWidth/2;
+        if (x > canvas.width - right) return;
+
+        // Store column position for hover detection
+        window.columnPositions[i] = {
+            index: i,
+            type: col.type,
+            x: x - colWidth/2,
+            y: top,
+            width: colWidth,
+            height: canvas.height - top - bottom,
+            boxes: col.boxes,
+            extremePrice: col.type === 'X' ? Math.max(...col.boxes.map(b => b.price)) : Math.min(...col.boxes.map(b => b.price)),
+            columnSize: col.boxes.length
+        };
+
+        col.boxes.forEach((box, bi) => {
+            const y = top + (vMax - box.price) * scaleY;
+            if (y < top || y > canvas.height - bottom) return;
+            const sym = col.type;
+            const color = col.type === 'X' ? '#28a745' : '#dc3545';
+            const isNew = (i === highlightedCol) && (box.price >= col.boxes[col.boxes.length - highlightedNewCount]?.price);
+            const size = Math.min(20, colWidth * 0.8);
+            ctx.fillStyle = color;
+            ctx.font = `bold ${size}px Arial`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            if (isNew) { ctx.shadowColor = '#ff0'; ctx.shadowBlur = 14; }
+            ctx.fillText(sym, x, y);
+            ctx.shadowBlur = 0;
+        });
+    });
+
+    // REMOVED: Column counts from the bottom of each column
+}
+
+// ------------------ Hover tooltip functionality ------------------
+function handleMouseMove(e) {
+    if (!chartBounds || !window.columnPositions) return;
+    
+    const rect = chartBounds;
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    
+    let hoveredColumn = null;
+    
+    // Check if mouse is over any column
+    for (let i = 0; i < window.columnPositions.length; i++) {
+        const col = window.columnPositions[i];
+        if (!col) continue;
+        
+        if (x >= col.x && x <= col.x + col.width &&
+            y >= col.y && y <= col.y + col.height) {
+            hoveredColumn = col;
+            break;
+        }
+    }
+    
+    if (hoveredColumn) {
+        // Show tooltip with the extreme price and appropriate color
+        const priceEl = tooltip.querySelector('.price');
+        const sizeEl = tooltip.querySelector('.size');
+        
+        priceEl.textContent = `$${hoveredColumn.extremePrice.toFixed(2)}`;
+        sizeEl.textContent = `Size: ${hoveredColumn.columnSize} boxes`;
+        
+        // Apply color based on column type
+        priceEl.className = 'price';
+        if (hoveredColumn.type === 'X') {
+            priceEl.classList.add('x-column');
+        } else {
+            priceEl.classList.add('o-column');
+        }
+        
+        // Position tooltip
+        tooltip.style.left = `${e.clientX + 10}px`;
+        tooltip.style.top = `${e.clientY - 30}px`;
+        tooltip.classList.add('show');
+        
+        canvas.style.cursor = 'pointer';
+    } else {
+        tooltip.classList.remove('show');
+        canvas.style.cursor = isDragging ? 'grabbing' : 'grab';
+    }
+}
+
+function handleMouseLeave() {
+    tooltip.classList.remove('show');
+    canvas.style.cursor = isDragging ? 'grabbing' : 'grab';
+}
+
+// Add hover event listeners
+canvas.addEventListener('mousemove', handleMouseMove);
+canvas.addEventListener('mouseleave', handleMouseLeave);
+
+// panning handlers (kept)
+function startDrag(e){ isDragging = true; const t = e.type === 'touchstart' ? e.touches[0] : e; dragStartX = t.clientX; dragStartY = t.clientY; }
+function doDrag(e){ if(!isDragging) return; e.preventDefault(); const t = e.type === 'touchmove' ? e.touches[0] : e; const dx = dragStartX - t.clientX; const dy = dragStartY - t.clientY; const totalVisibleCols = (canvas.width - 80) / ((canvas.width - 80) / (pfChart.columns.length / zoomLevelLocal || 10)); const colWidth = (canvas.width - 80) / totalVisibleCols; pfPanOffsetLocal += dx / colWidth; panRowOffsetLocal += dy / lastBoxHeight; dragStartX = t.clientX; dragStartY = t.clientY; drawChart(pfChart.columns, pfChart.currentColumn); }
+function endDrag(){ isDragging = false; }
+
+canvas.addEventListener('mousedown', startDrag);
+canvas.addEventListener('mousemove', doDrag);
+canvas.addEventListener('mouseup', endDrag);
+canvas.addEventListener('mouseleave', endDrag);
+canvas.addEventListener('touchstart', startDrag);
+canvas.addEventListener('touchmove', doDrag);
+canvas.addEventListener('touchend', endDrag);
+canvas.addEventListener('wheel', e => { e.preventDefault(); e.deltaY < 0 ? zoomIn() : zoomOut(); });
+
+function zoomIn(){ zoomLevelLocal *= 1.25; drawChart(pfChart.columns, pfChart.currentColumn); }
+function zoomOut(){ zoomLevelLocal /= 1.25; if (zoomLevelLocal < 0.5) zoomLevelLocal = 0.5; drawChart(pfChart.columns, pfChart.currentColumn); }
+function resetZoom(){ zoomLevelLocal = 1; pfPanOffsetLocal = 0; panRowOffsetLocal = 0; drawChart(pfChart.columns, pfChart.currentColumn); }
+
+// ------------------ REST helpers (unchanged) ------------------
+function updateClock() { document.getElementById('clock').textContent = new Date().toLocaleTimeString(); }
+setInterval(updateClock, 1000);
+updateClock();
+
+async function fetchCandles(start, end) {
+    const url = `${API_BASE}/v4/candles/perpetualMarkets/${MARKET}?resolution=${RESOLUTION}&fromIso=${new Date(start).toISOString()}&toIso=${new Date(end).toISOString()}`;
+    try {
+        const r = await fetch(url);
+        if (!r.ok) throw new Error('non-200');
+        const j = await r.json();
+        return { candles: (j.candles || []).reverse() };
+    } catch (e) {
+        logEvent('fetchCandles failed: ' + (e.message||e));
+        return { candles: [] };
+    }
+}
+
+async function fetchLatestTrade() {
+    try {
+        const r = await fetch(`${API_BASE}/v4/trades/perpetualMarket/${MARKET}?limit=1`);
+        if (!r.ok) throw new Error('non-200');
+        const j = await r.json();
+        const t = j.trades && j.trades[0];
+        if (!t) return null;
+        const price = parseFloat(t.price);
+        if (isNaN(price)) return null;
+        // Update timestamp (we got fresh data)
+        lastUpdateTime = Date.now();
+        onNewPrice(price, 'rest');
+        return price;
+    } catch (e) {
+        logEvent('fetchLatestTrade failed: ' + (e.message||e));
+        return null;
+    }
+}
+
+// ------------------ WS connect / reconnect / subscribe ------------------
+function connectWS() {
+    if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
+        logEvent('WS already open/connecting');
+        return;
+    }
+
+    try {
+        ws = new WebSocket(WS_URL);
+    } catch (e) {
+        logEvent('WS constructor error: ' + e.message);
+        scheduleReconnect();
+        return;
+    }
+
+    ws.onopen = () => {
+        logEvent('WS open');
+        reconnectBackoff = 500;
+        setConnStatus('connected');
+        try { ws.send(JSON.stringify({ type: "subscribe", channel: "v4_trades", id: MARKET })); logEvent('Subscribed to trades ' + MARKET); } catch(e){ logEvent('Subscribe failed: ' + (e.message||e)); }
+    };
+
+    ws.onmessage = (ev) => {
+        let data;
+        try { data = JSON.parse(ev.data); } catch (e) { return; }
+        handleWsMessage(data);
+    };
+
+    ws.onerror = (err) => {
+        logEvent('WS error');
+    };
+
+    ws.onclose = (evt) => {
+        setConnStatus('disconnected');
+        logEvent(`WS closed (code=${evt.code} reason=${evt.reason || 'none'})`);
+        scheduleReconnect();
+    };
+}
+
+function scheduleReconnect() {
+    const wait = Math.min(reconnectBackoff, MAX_BACKOFF);
+    logEvent(`Reconnecting in ${Math.round(wait)}ms`);
+    setTimeout(() => {
+        reconnectBackoff = Math.min(reconnectBackoff * 1.9, MAX_BACKOFF);
+        connectWS();
+    }, wait);
+}
+
+function forceReconnect() {
+    logEvent('Manual force reconnect triggered');
+    if (ws) try { ws.close(); } catch(e){}
+    reconnectBackoff = 500;
+    connectWS();
+}
+
+function handleWsMessage(data) {
+    if (!data) return;
+    // mark feed
+    lastUpdateTime = Date.now();
+
+    if (data.channel === 'v4_trades' && data.id === MARKET && data.contents?.trades?.length) {
+        const t = data.contents.trades[0];
+        const price = parseFloat(t.price);
+        if (!isNaN(price)) onNewPrice(price, 'ws');
+    }
+}
+
+// ------------------ feed health monitor & fallback ------------------
+function setConnStatus(state) {
+    if (state === 'connected') {
+        connDot.style.background = '#4caf50';
+        connText.textContent = 'Connected';
+        connText.style.color = '#bce0c9';
+    } else if (state === 'warn') {
+        connDot.style.background = '#ffb300';
+        connText.textContent = 'Connected (stale)';
+        connText.style.color = '#ffd166';
+    } else {
+        connDot.style.background = '#f44336';
+        connText.textContent = 'Disconnected';
+        connText.style.color = '#ffcccc';
+    }
+}
+
+// monitor feed health periodically
+setInterval(async () => {
+    const now = Date.now();
+    const since = now - lastUpdateTime;
+    if (since < STALE_MS) {
+        setConnStatus('connected');
+        return;
+    }
+    if (since >= STALE_MS && since < STALE_CRITICAL_MS) {
+        setConnStatus('warn');
+        logEvent('Feed stale: attempting REST check');
+        await fetchLatestTrade();
+        return;
+    }
+    if (since >= STALE_CRITICAL_MS) {
+        setConnStatus('disconnected');
+        logEvent('Feed critically stale -> forcing reconnect');
+        forceReconnect();
+    }
+}, 1500);
+
+// if ws is closed, poll REST periodically at a loose cadence
+setInterval(() => {
+    if (!ws || ws.readyState !== WebSocket.OPEN) fetchLatestTrade();
+}, POLL_INTERVAL * 5);
+
+// ------------------ price handling & integration ------------------
+function onNewPrice(price, source) {
+    if (livePrices.length === 0 || price !== livePrices[livePrices.length - 1].price) {
+        livePrices.push({ price, timestamp: Date.now() });
+        if (livePrices.length > 20000) livePrices = livePrices.slice(-20000);
+        document.getElementById('last-price').textContent = price.toFixed(2);
+        document.getElementById('last-update').textContent = new Date().toLocaleTimeString();
+        updatePnFAndDraw();
+        logEvent(`Price ${price.toFixed(2)} (${source})`);
+    }
+}
+
+// ------------------ position sizer (FIXED: SOL formatting) ------------------
+function updatePositionSizer() {
+    const suggEl = document.getElementById('position-suggestion');
+    const desiredUSD = parseFloat(document.getElementById('desired-usd').value) || 0;
+    const oppositeStr = (document.getElementById('opposite-sol')?.value || '').toString().trim();
+
+    if (oppositeStr === '' || !nextEntryPrice || desiredUSD <= 0) {
+        suggEl.textContent = '';
+        return;
+    }
+
+    const opposite = parseFloat(oppositeStr) || 0;
+    const targetUnits = desiredUSD / nextEntryPrice;
+    const orderUnits = targetUnits + opposite;
+
+    if (Math.abs(orderUnits) < 0.01) {
+        suggEl.textContent = 'No order needed';
+        suggEl.style.color = '#aaaaaa';
+        return;
+    }
+
+    // FIXED: Round down SOL values to 1 decimal place for display
+    const roundedUnits = Math.floor(orderUnits * 10) / 10;
+    const finalUnits = Math.max(roundedUnits, 0.1); // Minimum display is 0.1
+    const displayUnits = finalUnits.toFixed(1);
+    
+    suggEl.textContent = `${nextAction} ${displayUnits} ${MARKET.split('-')[0]} at $${nextEntryPrice.toFixed(2)}`;
+    suggEl.style.color = nextAction === 'Buy' ? '#28a745' : '#dc3545';
+}
+
+// ------------------ utility buttons ------------------
+async function testFetch() {
+    logEvent('Manual REST fetchLatestTrade triggered');
+    await fetchLatestTrade();
+}
+
+async function refreshSnapshot() {
+    logEvent('Manual snapshot refresh');
+    const now = Date.now();
+    const { candles } = await fetchCandles(now - LOOKBACK_HOURS*3600000, now);
+    if (candles && candles.length) {
+        livePrices = candles.map(c => ({ price: parseFloat(c.close), timestamp: new Date(c.startedAt).getTime() })).filter(p => !isNaN(p.price));
+        lastUpdateTime = Date.now();
+        updatePnFAndDraw();
+        logEvent(`Snapshot loaded ${livePrices.length} candles`);
+    } else {
+        logEvent('Snapshot empty');
+    }
+}
+
+// ------------------ initial load & chart update ------------------
+async function updateChart() {
+    BOX_SIZE = parseFloat(document.getElementById('box-size').value) || 0.10;
+    REVERSAL_BOXES = parseInt(document.getElementById('reversal-boxes').value) || 3;
+    MAX_PF_ROWS = parseInt(document.getElementById('max-pf-rows').value) || 60;
+    document.getElementById('current-box-size').textContent = BOX_SIZE.toFixed(2);
+    document.getElementById('current-reversal').textContent = REVERSAL_BOXES;
+
+    const now = Date.now();
+    let { candles } = await fetchCandles(now - LOOKBACK_HOURS*3600000, now);
+    if (!candles || candles.length < 10) {
+        const fallback = await fetchCandles(now - FALLBACK_HOURS*3600000, now);
+        candles = fallback.candles || [];
+    }
+
+    livePrices = (candles || []).map(c => ({ 
+        price: parseFloat(c.close), 
+        timestamp: new Date(c.startedAt).getTime() 
+    })).filter(p => !isNaN(p.price));
+    isInitialized = true;
+    previousTotalBoxes = 0;
+    if (livePrices.length) {
+        lastUpdateTime = Date.now();
+        document.getElementById('last-price').textContent = livePrices[livePrices.length-1].price.toFixed(2);
+        document.getElementById('last-update').textContent = new Date().toLocaleTimeString();
+    }
+    updatePnFAndDraw();
+}
+
+// change market
+function changeMarket() {
+    MARKET = document.getElementById('market-select').value;
+    document.getElementById('current-market').textContent = MARKET;
+    document.getElementById('opposite-sol').placeholder = MARKET.split('-')[0] + " amount";
+    livePrices = [];
+    pfChart = { columns: [], currentColumn: null };
+    previousTotalBoxes = 0;
+    isInitialized = false;
+    reconnectBackoff = 500;
+    if (ws) try { ws.close(); } catch(e){}
+    connectWS();
+    updateChart();
+}
+
+// export CSV (kept)
+function exportColumnSizesCSV() {
+    if (!pfChart || pfChart.columns.length < 3) return alert("Not enough columns");
+    const now = new Date().toISOString().slice(0,19).replace('T',' ');
+    let csv = `Box Size,\$\${BOX_SIZE.toFixed(2)}\nReversal Boxes,${REVERSAL_BOXES}\nGenerated,${now}\n\nColumn,Boxes\n`;
+    let sum = 0;
+    pfChart.columns.forEach((c,i) => {
+        const cnt = c.boxes.length;
+        csv += `${i+1},${cnt}\n`;
+        if (i > 0 && i < pfChart.columns.length-1) sum += cnt;
+    });
+    csv += `\nMiddle Columns Total,${sum}`;
+    const blob = new Blob([csv], {type:'text/csv'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `PnF_Columns_${now.replace(/[: ]/g,'-')}.csv`;
+    a.click();
+}
+
+// initial start
+window.onload = () => {
+    document.getElementById('desired-usd')?.addEventListener('input', updatePositionSizer);
+    document.getElementById('opposite-sol')?.addEventListener('input', updatePositionSizer);
+    
+    // Add account balance input listener for dynamic position sizing
+    document.getElementById('account-balance')?.addEventListener('input', updateDynamicPositionSizing);
+    
+    // Initialize dynamic position sizing
+    updateDynamicPositionSizing();
+    
+    updateChart();
+    connectWS();
+    setInterval(() => { drawChart(pfChart.columns, pfChart.currentColumn); }, 5000);
+};
+
+</script>
+</body>
+</html>
